@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Base do Gabinete</title>
+<style>
+:root{--bg:#f7f6f3;--card:#fff;--tx:#1d1d1f;--mut:#6b6b70;--bd:#e2e0da;--ac:#1f4e79;--ok:#2e7d32;--warn:#b26a00;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1d1d20;--tx:#ececef;--mut:#9a9aa2;--bd:#2e2e33;--ac:#7fb0e0;--ok:#7cc47f;--warn:#e0a84f;--bad:#f08b84}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--bd);background:var(--card);position:sticky;top:0;z-index:2}
+header h1{font-size:17px;margin:0}nav{display:flex;gap:6px;flex-wrap:wrap}
+button,.btn{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}button.ativo{border-color:var(--ac);color:var(--ac);font-weight:600}
+main{max-width:980px;margin:0 auto;padding:16px}
+input,select,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;width:100%}
+textarea{min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.linha{display:flex;gap:8px;flex-wrap:wrap}.linha>*{flex:1;min-width:140px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin:10px 0}
+.card h3{margin:0 0 4px;font-size:15px}.meta{color:var(--mut);font-size:13px}
+.selo{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid currentColor;margin-left:6px}
+.pend{color:var(--warn)}.rej{color:var(--bad)}.cur{color:var(--ok)}
+.nota{white-space:normal}.nota pre{white-space:pre-wrap;background:var(--bg);padding:8px;border-radius:6px;font-size:13px}
+.oculto{display:none}label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+#aviso{margin:8px 0;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Base do Gabinete</h1>
+  <nav id="menu" class="oculto">
+    <button data-aba="buscar" class="ativo">Buscar</button>
+    <button data-aba="propor">Propor</button>
+    <button data-aba="fila" id="btnFila" class="oculto">Curadoria</button>
+    <button data-aba="ia">Usar no Claude</button>
+    <button id="sair">Sair</button>
+  </nav>
+</header>
+<main>
+  <section id="login" class="oculto">
+    <div class="card">
+      <h3>Entrar</h3>
+      <p class="meta">Acesso só para membros convidados. Informe seu e-mail e clique no link que chegará.</p>
+      <div class="linha"><input id="email" type="email" placeholder="seu e-mail"><button class="pri" id="entrar">Enviar link</button></div>
+      <p id="msgLogin" class="meta"></p>
+    </div>
+  </section>
+
+  <section id="buscar" class="aba oculto">
+    <div class="linha"><input id="q" placeholder="Ex.: responsabilidade por dano ambiental é objetiva e solidária"><button class="pri" id="ir">Buscar</button></div>
+    <div class="linha" style="margin-top:8px">
+      <input id="fMateria" placeholder="Matéria (ex.: Ambiental)">
+      <select id="fTribunal"><option value="">Todos os tribunais</option><option>STF</option><option>STJ</option><option>TJMA</option><option>TNU</option><option>CJF</option></select>
+      <select id="fEspecie"><option value="">Todas as espécies</option><option>súmula</option><option>súmula vinculante</option><option>tema repetitivo</option><option>tema RG</option><option>enunciado</option><option>tese JT</option></select>
+      <select id="fStatus"><option value="curado">Só curadas</option><option value="todos">Inclui pendentes</option></select>
+    </div>
+    <p id="aviso"></p>
+    <div id="res"></div>
+  </section>
+
+  <section id="ver" class="aba oculto"><button id="voltar">← Voltar</button><div id="nota" class="card nota"></div></section>
+
+  <section id="propor" class="aba oculto">
+    <div class="card">
+      <h3>Propor nova nota</h3>
+      <p class="meta">Fica pendente até um curador aprovar. Enquanto pendente, não pode ser citada em minuta.</p>
+      <label>Título</label><input id="pTitulo" placeholder="STJ REsp 1.234.567-MA - Síntese da tese">
+      <div class="linha">
+        <div><label>Tipo</label><select id="pTipo"><option>Precedentes</option><option>Modelos</option><option>NatJus</option></select></div>
+        <div><label>Matéria</label><input id="pMateria"></div>
+        <div><label>Tribunal</label><input id="pTribunal"></div>
+      </div>
+      <label>Tese (se houver)</label><input id="pTese">
+      <label>Texto (Markdown): ementa, fundamentos, como usar, fonte oficial</label><textarea id="pCorpo"></textarea>
+      <p><button class="pri" id="enviar">Enviar proposta</button> <span id="msgProp" class="meta"></span></p>
+    </div>
+  </section>
+
+  <section id="fila" class="aba oculto"><div id="listaFila"></div></section>
+
+  <section id="ia" class="aba oculto">
+    <div class="card">
+      <h3>Usar a base no Claude</h3>
+      <p>Peça ao administrador um token pessoal. No Claude Code, rode uma vez:</p>
+      <pre id="cmdMcp"></pre>
+      <p class="meta">Troque SEU_TOKEN pelo token recebido. Ferramentas: buscar, ler, propor e, para curadores, fila_curadoria e curar.</p>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script>
+const CFG = { url: "https://fzvzsnbcybeidhmumvdu.supabase.co", anon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ6dnpzbmJjeWJlaWRobXVtdmR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4OTgzODIsImV4cCI6MjExMTQ3NDM4Mn0.mMGIr8xuftOajznHzC380H45kHFaK0PMmAtXU_OR5k4" };
+const sb = supabase.createClient(CFG.url, CFG.anon);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let papel = null, abaAnterior = "buscar";
+
+function aba(nome) {
+  document.querySelectorAll(".aba").forEach(s => s.classList.add("oculto"));
+  $(nome).classList.remove("oculto");
+  document.querySelectorAll("#menu [data-aba]").forEach(b => b.classList.toggle("ativo", b.dataset.aba === nome));
+  if (nome !== "ver") abaAnterior = nome;
+  if (nome === "fila") carregarFila();
+}
+document.querySelectorAll("#menu [data-aba]").forEach(b => b.onclick = () => aba(b.dataset.aba));
+
+async function iniciar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $("login").classList.remove("oculto"); $("menu").classList.add("oculto"); return; }
+  $("login").classList.add("oculto"); $("menu").classList.remove("oculto");
+  const { data: m } = await sb.from("membros").select("nome,papel").eq("user_id", session.user.id).maybeSingle();
+  papel = m?.papel;
+  if (!papel) { $("aviso").textContent = "Seu e-mail ainda não foi liberado como membro."; }
+  $("btnFila").classList.toggle("oculto", !["curador","admin"].includes(papel));
+  $("cmdMcp").textContent = `claude mcp add --transport http base-gabinete ${CFG.url}/functions/v1/base/mcp --header "Authorization: Bearer SEU_TOKEN"`;
+  aba("buscar");
+}
+$("entrar").onclick = async () => {
+  const { error } = await sb.auth.signInWithOtp({ email: $("email").value.trim(), options: { shouldCreateUser: false, emailRedirectTo: location.href.split("#")[0] } });
+  $("msgLogin").textContent = error ? "Não foi possível: " + error.message : "Link enviado. Confira seu e-mail.";
+};
+$("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") iniciar(); });
+
+async function buscar() {
+  const consulta = $("q").value.trim(); if (!consulta) return;
+  $("aviso").textContent = "Buscando…"; $("res").innerHTML = "";
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(`${CFG.url}/functions/v1/base/api/buscar`, { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: CFG.anon },
+    body: JSON.stringify({ consulta, materia: $("fMateria").value.trim(), tribunal: $("fTribunal").value, especie: $("fEspecie").value, status: $("fStatus").value }) });
+  const j = await r.json();
+  if (j.erro) { $("aviso").textContent = j.erro; return; }
+  $("aviso").textContent = `${j.resultados.length} resultado(s)` + (j.semantica ? "" : " (só por palavra)");
+  $("res").innerHTML = j.resultados.map(x => `
+    <div class="card"><h3><a href="#" data-id="${x.id}">${esc(x.titulo)}</a>${selo(x.status)}</h3>
+    <div class="meta">${esc([x.tribunal, x.materia, x.especie, x.situacao].filter(Boolean).join(" · "))}</div>
+    <div>${esc(x.trecho)}</div></div>`).join("");
+  $("res").querySelectorAll("a[data-id]").forEach(a => a.onclick = (e) => { e.preventDefault(); abrir(a.dataset.id); });
+}
+const selo = (s) => s === "curado" ? "" : `<span class="selo ${s === "pendente" ? "pend" : "rej"}">${s}</span>`;
+$("ir").onclick = buscar; $("q").onkeydown = (e) => { if (e.key === "Enter") buscar(); };
+
+async function abrir(id) {
+  const { data: n } = await sb.from("notas").select("*").eq("id", id).maybeSingle();
+  if (!n) return;
+  const fm = Object.entries(n.frontmatter || {}).filter(([, v]) => v !== "" && v != null && !(Array.isArray(v) && !v.length))
+    .map(([k, v]) => `<b>${esc(k)}:</b> ${esc(Array.isArray(v) ? v.join("; ") : v)}`).join("<br>");
+  let botoes = "";
+  if (n.status === "pendente" && ["curador","admin"].includes(papel))
+    botoes = `<p><button class="pri" onclick="curar('${n.id}','curado')">Aprovar</button> <button onclick="curar('${n.id}','rejeitado')">Rejeitar</button></p>`;
+  $("nota").innerHTML = `<h2>${esc(n.titulo)}${selo(n.status)}</h2><p class="meta">revisão ${n.revisao} · ${esc(n.caminho)}</p>${botoes}
+    <details><summary class="meta">Dados da nota</summary><p class="meta">${fm}</p></details>${DOMPurify.sanitize(marked.parse(n.corpo || ""))}`;
+  aba("ver");
+}
+$("voltar").onclick = () => aba(abaAnterior);
+
+async function curar(id, status) {
+  let motivo = null;
+  if (status === "rejeitado") { motivo = prompt("Motivo da rejeição (opcional):"); }
+  const { error } = await sb.from("notas").update({ status, motivo_rejeicao: motivo }).eq("id", id);
+  alert(error ? "Erro: " + error.message : (status === "curado" ? "Aprovada." : "Rejeitada."));
+  aba("fila");
+}
+
+async function carregarFila() {
+  const { data } = await sb.from("fila_curadoria").select("*");
+  $("listaFila").innerHTML = data?.length ? data.map(n => `<div class="card"><h3><a href="#" data-id="${n.id}">${esc(n.titulo)}</a></h3>
+    <div class="meta">${esc(n.tipo)} · ${esc(n.materia || "sem matéria")} · por ${esc(n.autor_nome || "?")} · ${new Date(n.criado_em).toLocaleDateString("pt-BR")} · via ${esc(n.origem)}</div></div>`).join("")
+    : `<p class="meta">Nenhuma proposta pendente.</p>`;
+  $("listaFila").querySelectorAll("a[data-id]").forEach(a => a.onclick = (e) => { e.preventDefault(); abrir(a.dataset.id); });
+}
+
+$("enviar").onclick = async () => {
+  const titulo = $("pTitulo").value.trim(), corpo = $("pCorpo").value.trim();
+  if (!titulo || !corpo) { $("msgProp").textContent = "Preencha título e texto."; return; }
+  const { data: { session } } = await sb.auth.getSession();
+  const tipo = $("pTipo").value;
+  const { error } = await sb.from("notas").insert({ caminho: `${tipo}/_Propostas/${titulo.replace(/[\\/:*?"<>|]/g, "-")}.md`,
+    titulo, tipo, materia: $("pMateria").value.trim() || null, tribunal: $("pTribunal").value.trim() || null,
+    frontmatter: { materia: $("pMateria").value.trim(), tribunal: $("pTribunal").value.trim(), tese: $("pTese").value.trim() },
+    corpo, status: "pendente", origem: "web", autor: session.user.id });
+  $("msgProp").textContent = error ? "Erro: " + (papel === "leitor" ? "seu perfil é só de leitura." : error.message) : "Proposta enviada para curadoria.";
+  if (!error) ["pTitulo","pMateria","pTribunal","pTese","pCorpo"].forEach(i => $(i).value = "");
+};
+
+iniciar();
+</script>
+</body>
+</html>
