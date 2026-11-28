@@ -149,12 +149,42 @@ async function abrir(id) {
   if (!n) return;
   const fm = Object.entries(n.frontmatter || {}).filter(([, v]) => v !== "" && v != null && !(Array.isArray(v) && !v.length))
     .map(([k, v]) => `<b>${esc(k)}:</b> ${esc(Array.isArray(v) ? v.join("; ") : v)}`).join("<br>");
+  const curador = ["curador","admin"].includes(papel);
   let botoes = "";
-  if (n.status === "pendente" && ["curador","admin"].includes(papel))
-    botoes = `<p><button class="pri" onclick="curar('${n.id}','curado')">Aprovar</button> <button onclick="curar('${n.id}','rejeitado')">Rejeitar</button></p>`;
-  $("nota").innerHTML = `<h2>${esc(n.titulo)}${selo(n.status)}</h2><p class="meta">revisão ${n.revisao} · ${esc(n.caminho)}</p>${botoes}
+  if (n.status === "pendente" && curador)
+    botoes = `<button class="pri" onclick="curar('${n.id}','curado')">Aprovar</button> <button onclick="curar('${n.id}','rejeitado')">Rejeitar</button> `;
+  if (curador || (n.status === "pendente" && n.autor === (await sb.auth.getUser()).data.user?.id))
+    botoes += `<button onclick="editar()">Editar</button>`;
+  const aviso = n.editado_na_base ? `<p class="meta pend">Edição feita na base, aguardando ida ao cofre (até 1 hora).</p>` : "";
+  notaAberta = n;
+  $("nota").innerHTML = `<h2>${esc(n.titulo)}${selo(n.status)}</h2><p class="meta">revisão ${n.revisao} · ${esc(n.caminho)}</p>${aviso}<p>${botoes}</p>
     <details><summary class="meta">Dados da nota</summary><p class="meta">${fm}</p></details>${DOMPurify.sanitize(marked.parse(n.corpo || ""))}`;
   aba("ver");
+}
+
+let notaAberta = null;
+const CAMPOS_EDITAVEIS = ["tese", "materia", "submateria", "tribunal", "situacao", "situacao_obs"];
+function editar() {
+  const n = notaAberta, fm = n.frontmatter || {};
+  const campos = CAMPOS_EDITAVEIS.map(k => `<label>${k}</label><input id="e_${k}" value="${esc(Array.isArray(fm[k]) ? fm[k].join("; ") : (fm[k] ?? ""))}">`).join("");
+  $("nota").innerHTML = `<h2>Editar: ${esc(n.titulo)}</h2>
+    <p class="meta">${n.tipo === "Modelos" ? "Modelo: a edição vai para Modelos\\_Base online no cofre; o original não é alterado." : "A edição substitui o arquivo no cofre Obsidian em até 1 hora (se ele não tiver mudado lá também; nesse caso, fica uma cópia ao lado para comparar)."}</p>
+    ${campos}<label>Texto (Markdown)</label><textarea id="e_corpo" style="min-height:420px">${esc(n.corpo || "")}</textarea>
+    <p><button class="pri" onclick="salvarEdicao()">Salvar</button> <button onclick="abrir('${n.id}')">Cancelar</button> <span id="msgEd" class="meta"></span></p>`;
+}
+async function salvarEdicao() {
+  const n = notaAberta, fm = { ...(n.frontmatter || {}) };
+  for (const k of CAMPOS_EDITAVEIS) {
+    const v = $("e_" + k).value.trim(), antes = fm[k];
+    const igual = (Array.isArray(antes) ? antes.join("; ") : (antes ?? "")) === v;
+    if (!igual) fm[k] = v;
+  }
+  const corpo = $("e_corpo").value;
+  if (corpo === n.corpo && JSON.stringify(fm) === JSON.stringify(n.frontmatter || {})) { $("msgEd").textContent = "Nada mudou."; return; }
+  const { error } = await sb.from("notas").update({ corpo, frontmatter: fm,
+    materia: fm.materia || null, tribunal: fm.tribunal || null, situacao: fm.situacao || null }).eq("id", n.id);
+  if (error) { $("msgEd").textContent = "Erro: " + error.message; return; }
+  abrir(n.id);
 }
 $("voltar").onclick = () => aba(abaAnterior);
 
