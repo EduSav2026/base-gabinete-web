@@ -96,15 +96,28 @@ const CFG = { url: "https://fcrjtpciovbgaagwaozb.supabase.co", anon: "eyJhbGciOi
 const sb = supabase.createClient(CFG.url, CFG.anon);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let papel = null, abaAnterior = "buscar";
+let papel = null, abaAnterior = "buscar", iniciado = false;
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const lembrar = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const esquecer = (k) => { try { localStorage.removeItem(k); } catch (e) {} };
 
 function aba(nome) {
   document.querySelectorAll(".aba").forEach(s => s.classList.add("oculto"));
   $(nome).classList.remove("oculto");
   document.querySelectorAll("#menu [data-aba]").forEach(b => b.classList.toggle("ativo", b.dataset.aba === nome));
-  if (nome !== "ver") abaAnterior = nome;
+  if (nome !== "ver") { abaAnterior = nome; guardar("bg_aba", nome); }
   if (nome === "fila") carregarFila();
 }
+
+// Rascunho da proposta: salvo a cada digitação, restaurado ao abrir a página, apagado ao enviar
+const CAMPOS_PROPOSTA = ["pTitulo", "pTipo", "pMateria", "pTribunal", "pTese", "pCorpo"];
+function salvarRascunho() { guardar("bg_rascunho", Object.fromEntries(CAMPOS_PROPOSTA.map(i => [i, $(i).value]))); }
+function restaurarRascunho() {
+  const r = lembrar("bg_rascunho"); if (!r) return;
+  CAMPOS_PROPOSTA.forEach(i => { if (r[i] != null) $(i).value = r[i]; });
+  if (CAMPOS_PROPOSTA.some(i => r[i])) $("msgProp").textContent = "Rascunho recuperado.";
+}
+CAMPOS_PROPOSTA.forEach(i => $(i).addEventListener("input", salvarRascunho));
 document.querySelectorAll("#menu [data-aba]").forEach(b => b.onclick = () => aba(b.dataset.aba));
 
 async function iniciar() {
@@ -116,14 +129,20 @@ async function iniciar() {
   if (!papel) { $("aviso").textContent = "Seu e-mail ainda não foi liberado como membro."; }
   $("btnFila").classList.toggle("oculto", !["curador","admin"].includes(papel));
   $("cmdMcp").textContent = `claude mcp add --transport http base-gabinete ${CFG.url}/functions/v1/base/mcp --header "Authorization: Bearer SEU_TOKEN"`;
-  aba("buscar");
+  if (!iniciado) {                       // só na primeira vez: depois, a página fica onde o usuário estava
+    iniciado = true;
+    restaurarRascunho();
+    const ultima = lembrar("bg_aba");
+    aba(["buscar", "propor", "fila", "ia"].includes(ultima) && !(ultima === "fila" && !["curador","admin"].includes(papel)) ? ultima : "buscar");
+  }
 }
 $("entrar").onclick = async () => {
   const { error } = await sb.auth.signInWithOtp({ email: $("email").value.trim(), options: { shouldCreateUser: false, emailRedirectTo: location.href.split("#")[0] } });
   $("msgLogin").textContent = error ? "Não foi possível: " + error.message : "Link enviado. Confira seu e-mail.";
 };
 $("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
-sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") iniciar(); });
+// O Supabase reemite SIGNED_IN ao voltar para a aba; só o primeiro login inicia a página
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && !iniciado) iniciar(); });
 
 async function buscar() {
   const consulta = $("q").value.trim(); if (!consulta) return;
@@ -214,7 +233,7 @@ $("enviar").onclick = async () => {
     frontmatter: { materia: $("pMateria").value.trim(), tribunal: $("pTribunal").value.trim(), tese: $("pTese").value.trim() },
     corpo, status: "pendente", origem: "web", autor: session.user.id });
   $("msgProp").textContent = error ? "Erro: " + (papel === "leitor" ? "seu perfil é só de leitura." : error.message) : "Proposta enviada para curadoria.";
-  if (!error) ["pTitulo","pMateria","pTribunal","pTese","pCorpo"].forEach(i => $(i).value = "");
+  if (!error) { ["pTitulo","pMateria","pTribunal","pTese","pCorpo"].forEach(i => $(i).value = ""); esquecer("bg_rascunho"); }
 };
 
 iniciar();
