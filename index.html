@@ -81,9 +81,21 @@ textarea{min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:
   <section id="ia" class="aba oculto">
     <div class="card">
       <h3>Usar a base no Claude</h3>
-      <p>Peça ao administrador um token pessoal. No Claude Code, rode uma vez:</p>
-      <pre id="cmdMcp"></pre>
-      <p class="meta">Troque SEU_TOKEN pelo token recebido. Ferramentas: buscar, ler, propor e, para curadores, fila_curadoria e curar.</p>
+      <p>1. Gere um token para cada computador onde vai usar o Claude Code (o nome ajuda a reconhecê-lo depois).</p>
+      <div class="linha"><input id="tokDesc" placeholder="Ex.: notebook de casa" maxlength="80"><button class="pri" id="gerarTok">Gerar meu token</button></div>
+      <div id="tokNovo" class="oculto" style="margin-top:12px">
+        <p class="pend"><b>Copie agora:</b> o token aparece só esta vez. Se perder, revogue-o e gere outro.</p>
+        <p>2. No Claude Code desse computador, rode uma vez este comando (o token já está dentro):</p>
+        <pre id="cmdTok"></pre>
+        <p><button id="copiarTok">Copiar comando</button> <span id="msgCopia" class="meta"></span></p>
+        <p class="meta">3. Abra uma nova sessão do Claude Code e peça, por exemplo: "busque na base do gabinete precedentes sobre …".</p>
+      </div>
+      <p id="msgTok" class="meta"></p>
+      <p class="meta">Ferramentas: buscar, ler, propor e, para curadores, editar, fila_curadoria e curar.</p>
+    </div>
+    <div class="card">
+      <h3>Meus tokens</h3>
+      <div id="listaTok" class="meta">Carregando…</div>
     </div>
   </section>
 </main>
@@ -107,7 +119,48 @@ function aba(nome) {
   document.querySelectorAll("#menu [data-aba]").forEach(b => b.classList.toggle("ativo", b.dataset.aba === nome));
   if (nome !== "ver") { abaAnterior = nome; guardar("bg_aba", nome); }
   if (nome === "fila") carregarFila();
+  if (nome === "ia") carregarTokens();
 }
+
+// ---------- tokens do MCP ----------
+async function api(caminho, corpo) {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(`${CFG.url}/functions/v1/base/api/${caminho}`, { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: CFG.anon },
+    body: JSON.stringify(corpo || {}) });
+  return r.json();
+}
+const dataBR = (d) => d ? new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca";
+async function carregarTokens() {
+  const j = await api("tokens/listar");
+  if (j.erro) { $("listaTok").textContent = j.erro; return; }
+  $("listaTok").innerHTML = j.tokens.length ? j.tokens.map(t => `
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--bd)">
+      <span><b>${esc(t.descricao || "sem descrição")}</b>${t.revogado ? ' <span class="selo rej">revogado</span>' : ""}<br>
+      criado em ${dataBR(t.criado_em)} · último uso: ${dataBR(t.ultimo_uso)}</span>
+      ${t.revogado ? "" : `<button onclick="revogarTok('${t.id}')">Revogar</button>`}</div>`).join("")
+    : "Nenhum token ainda.";
+}
+async function revogarTok(id) {
+  if (!confirm("Revogar este token? O Claude que o usa perde o acesso à base na hora.")) return;
+  const j = await api("tokens/revogar", { id });
+  $("msgTok").textContent = j.erro ? "Erro: " + j.erro : "Token revogado.";
+  carregarTokens();
+}
+$("gerarTok").onclick = async () => {
+  $("gerarTok").disabled = true; $("msgTok").textContent = "Gerando…";
+  const j = await api("tokens/gerar", { descricao: $("tokDesc").value });
+  $("gerarTok").disabled = false;
+  if (j.erro) { $("msgTok").textContent = "Erro: " + j.erro; return; }
+  $("msgTok").textContent = "";
+  $("cmdTok").textContent = `claude mcp add --transport http --scope user base-gabinete ${CFG.url}/functions/v1/base/mcp --header "Authorization: Bearer ${j.token}"`;
+  $("tokNovo").classList.remove("oculto"); $("tokDesc").value = "";
+  carregarTokens();
+};
+$("copiarTok").onclick = async () => {
+  try { await navigator.clipboard.writeText($("cmdTok").textContent); $("msgCopia").textContent = "Copiado."; }
+  catch (e) { $("msgCopia").textContent = "Selecione o texto acima e copie com Ctrl+C."; }
+};
 
 // Rascunho da proposta: salvo a cada digitação, restaurado ao abrir a página, apagado ao enviar
 const CAMPOS_PROPOSTA = ["pTitulo", "pTipo", "pMateria", "pTribunal", "pTese", "pCorpo"];
@@ -128,7 +181,6 @@ async function iniciar() {
   papel = m?.papel;
   if (!papel) { $("aviso").textContent = "Seu e-mail ainda não foi liberado como membro."; }
   $("btnFila").classList.toggle("oculto", !["curador","admin"].includes(papel));
-  $("cmdMcp").textContent = `claude mcp add --transport http base-gabinete ${CFG.url}/functions/v1/base/mcp --header "Authorization: Bearer SEU_TOKEN"`;
   if (!iniciado) {                       // só na primeira vez: depois, a página fica onde o usuário estava
     iniciado = true;
     restaurarRascunho();
