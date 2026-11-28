@@ -33,16 +33,29 @@ textarea{min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:
     <button data-aba="propor">Propor</button>
     <button data-aba="fila" id="btnFila" class="oculto">Curadoria</button>
     <button data-aba="ia">Usar no Claude</button>
+    <button id="minhaSenha">Minha senha</button>
     <button id="sair">Sair</button>
   </nav>
 </header>
 <main>
   <section id="login" class="oculto">
-    <div class="card">
+    <div class="card" id="cardEntrar">
       <h3>Entrar</h3>
-      <p class="meta">Acesso só para membros convidados. Informe seu e-mail e clique no link que chegará.</p>
-      <div class="linha"><input id="email" type="email" placeholder="seu e-mail"><button class="pri" id="entrar">Enviar link</button></div>
+      <p class="meta">Acesso só para membros convidados.</p>
+      <label>E-mail</label><input id="email" type="email" autocomplete="username" placeholder="seu e-mail">
+      <label>Senha</label><input id="senha" type="password" autocomplete="current-password" placeholder="sua senha">
+      <p><button class="pri" id="entrarSenha">Entrar</button></p>
+      <p class="meta">Primeiro acesso ou esqueceu a senha? <a href="#" id="linkSenha">Receber link para criar/redefinir a senha</a>
+        · <a href="#" id="linkMagico">Entrar só com link no e-mail</a></p>
       <p id="msgLogin" class="meta"></p>
+    </div>
+    <div class="card oculto" id="cardNovaSenha">
+      <h3>Definir senha</h3>
+      <p class="meta">Mínimo de 10 caracteres, com letras e números.</p>
+      <label>Nova senha</label><input id="novaSenha1" type="password" autocomplete="new-password">
+      <label>Repita a nova senha</label><input id="novaSenha2" type="password" autocomplete="new-password">
+      <p><button class="pri" id="salvarSenha">Salvar senha</button> <button id="cancelarSenha">Cancelar</button></p>
+      <p id="msgSenha" class="meta"></p>
     </div>
   </section>
 
@@ -108,7 +121,7 @@ const CFG = { url: "https://fcrjtpciovbgaagwaozb.supabase.co", anon: "eyJhbGciOi
 const sb = supabase.createClient(CFG.url, CFG.anon);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let papel = null, abaAnterior = "buscar", iniciado = false;
+let papel = null, abaAnterior = "buscar", iniciado = false, saindo = false;
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const lembrar = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const esquecer = (k) => { try { localStorage.removeItem(k); } catch (e) {} };
@@ -128,6 +141,7 @@ async function api(caminho, corpo) {
   const r = await fetch(`${CFG.url}/functions/v1/base/api/${caminho}`, { method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: CFG.anon },
     body: JSON.stringify(corpo || {}) });
+  if (r.status === 401) { telaLogin("Sua sessão expirou. Entre novamente."); return { erro: "Sessão expirada." }; }
   return r.json();
 }
 const dataBR = (d) => d ? new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca";
@@ -173,9 +187,22 @@ function restaurarRascunho() {
 CAMPOS_PROPOSTA.forEach(i => $(i).addEventListener("input", salvarRascunho));
 document.querySelectorAll("#menu [data-aba]").forEach(b => b.onclick = () => aba(b.dataset.aba));
 
+function telaLogin(msg) {
+  iniciado = false;
+  document.querySelectorAll(".aba").forEach(s => s.classList.add("oculto"));
+  $("menu").classList.add("oculto");
+  $("login").classList.remove("oculto"); $("cardEntrar").classList.remove("oculto"); $("cardNovaSenha").classList.add("oculto");
+  $("msgLogin").textContent = msg || "";
+}
+function telaNovaSenha(msg) {
+  document.querySelectorAll(".aba").forEach(s => s.classList.add("oculto"));
+  $("login").classList.remove("oculto"); $("cardEntrar").classList.add("oculto"); $("cardNovaSenha").classList.remove("oculto");
+  $("msgSenha").textContent = msg || ""; $("novaSenha1").value = $("novaSenha2").value = ""; $("novaSenha1").focus();
+}
+
 async function iniciar() {
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) { $("login").classList.remove("oculto"); $("menu").classList.add("oculto"); return; }
+  if (!session) { telaLogin(); return; }
   $("login").classList.add("oculto"); $("menu").classList.remove("oculto");
   const { data: m } = await sb.from("membros").select("nome,papel").eq("user_id", session.user.id).maybeSingle();
   papel = m?.papel;
@@ -188,13 +215,61 @@ async function iniciar() {
     aba(["buscar", "propor", "fila", "ia"].includes(ultima) && !(ultima === "fila" && !["curador","admin"].includes(papel)) ? ultima : "buscar");
   }
 }
-$("entrar").onclick = async () => {
-  const { error } = await sb.auth.signInWithOtp({ email: $("email").value.trim(), options: { shouldCreateUser: false, emailRedirectTo: location.href.split("#")[0] } });
-  $("msgLogin").textContent = error ? "Não foi possível: " + error.message : "Link enviado. Confira seu e-mail.";
+const ENDERECO = location.href.split("#")[0].split("?")[0];
+const traduzir = (m) => /Invalid login credentials/i.test(m) ? "E-mail ou senha incorretos (se ainda não criou senha, use o link para criar)."
+  : /rate limit|too many/i.test(m) ? "Muitas tentativas ou e-mails seguidos. Aguarde alguns minutos." : m;
+
+$("entrarSenha").onclick = async () => {
+  $("msgLogin").textContent = "Entrando…";
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("senha").value });
+  if (error) { $("msgLogin").textContent = traduzir(error.message); return; }
+  $("senha").value = ""; iniciar();
 };
-$("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
-// O Supabase reemite SIGNED_IN ao voltar para a aba; só o primeiro login inicia a página
-sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && !iniciado) iniciar(); });
+$("senha").onkeydown = (e) => { if (e.key === "Enter") $("entrarSenha").click(); };
+$("linkSenha").onclick = async (e) => {
+  e.preventDefault();
+  const email = $("email").value.trim(); if (!email) { $("msgLogin").textContent = "Informe o e-mail acima."; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: ENDERECO });
+  $("msgLogin").textContent = error ? traduzir(error.message) : "Se o e-mail for de um membro, chegará um link para criar a senha.";
+};
+$("linkMagico").onclick = async (e) => {
+  e.preventDefault();
+  const email = $("email").value.trim(); if (!email) { $("msgLogin").textContent = "Informe o e-mail acima."; return; }
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: ENDERECO } });
+  $("msgLogin").textContent = error ? traduzir(error.message) : "Link enviado. Confira seu e-mail.";
+};
+$("minhaSenha").onclick = () => telaNovaSenha();
+$("cancelarSenha").onclick = async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) { $("login").classList.add("oculto"); aba(abaAnterior); } else telaLogin();
+};
+$("salvarSenha").onclick = async () => {
+  const s1 = $("novaSenha1").value, s2 = $("novaSenha2").value;
+  if (s1 !== s2) { $("msgSenha").textContent = "As senhas não conferem."; return; }
+  if (s1.length < 10 || !/[A-Za-z]/.test(s1) || !/\d/.test(s1)) { $("msgSenha").textContent = "Use ao menos 10 caracteres, com letras e números."; return; }
+  const { error } = await sb.auth.updateUser({ password: s1 });
+  if (error) { $("msgSenha").textContent = traduzir(error.message); return; }
+  $("novaSenha1").value = $("novaSenha2").value = "";
+  $("msgSenha").textContent = "";
+  $("login").classList.add("oculto");
+  if (!iniciado) await iniciar(); else aba(abaAnterior);
+  alert("Senha salva. Nas próximas vezes, entre com e-mail e senha.");
+};
+
+// Sair: encerra só esta sessão (as dos outros computadores continuam) e limpa o navegador mesmo se a sessão já tiver expirado
+$("sair").onclick = async () => {
+  saindo = true;
+  try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
+  try { Object.keys(localStorage).filter(k => k.startsWith("sb-")).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  telaLogin("Você saiu.");
+};
+
+sb.auth.onAuthStateChange((ev) => {
+  if (ev === "PASSWORD_RECOVERY") { telaNovaSenha("Defina sua senha para os próximos acessos."); return; }
+  if (ev === "SIGNED_OUT") { telaLogin(saindo ? "Você saiu." : "Sua sessão terminou. Entre novamente."); saindo = false; return; }
+  // O Supabase reemite SIGNED_IN ao voltar para a aba; só o primeiro login inicia a página
+  if (ev === "SIGNED_IN" && !iniciado) iniciar();
+});
 
 async function buscar() {
   const consulta = $("q").value.trim(); if (!consulta) return;
@@ -203,6 +278,7 @@ async function buscar() {
   const r = await fetch(`${CFG.url}/functions/v1/base/api/buscar`, { method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: CFG.anon },
     body: JSON.stringify({ consulta, materia: $("fMateria").value.trim(), tribunal: $("fTribunal").value, especie: $("fEspecie").value, status: $("fStatus").value }) });
+  if (r.status === 401) { telaLogin("Sua sessão expirou. Entre novamente."); return; }
   const j = await r.json();
   if (j.erro) { $("aviso").textContent = j.erro; return; }
   $("aviso").textContent = `${j.resultados.length} resultado(s)` + (j.semantica ? "" : " (só por palavra)");
