@@ -92,7 +92,7 @@ textarea{min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 <script>
-const CFG = { url: "https://fzvzsnbcybeidhmumvdu.supabase.co", anon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ6dnpzbmJjeWJlaWRobXVtdmR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4OTgzODIsImV4cCI6MjExMTQ3NDM4Mn0.mMGIr8xuftOajznHzC380H45kHFaK0PMmAtXU_OR5k4" };
+const CFG = { url: "https://fcrjtpciovbgaagwaozb.supabase.co", anon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZjcmp0cGNpb3ZiZ2FhZ3dhb3piIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4OTkzMDAsImV4cCI6MjExMTQ3NTMwMH0.eYiHLhbzvg5IyxkS2rA_kaxLAkEqFqn1J4DQNxP4LAY" };
 const sb = supabase.createClient(CFG.url, CFG.anon);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
